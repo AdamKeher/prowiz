@@ -81,7 +81,7 @@ offset     size       status     format
 
 ```json
 {
-  "program": "prowiz", "version": "2.1.0", "engine": "Pro-Wizard 1.70a",
+  "program": "prowiz", "version": "2.2.0", "schema": 1, "engine": "Pro-Wizard 1.70a",
   "input": {"path": "demo.bin", "size": 4805776},
   "modes": ["music", "data"], "formats": "all", "scan_only": false, "output_dir": "out",
   "findings": [
@@ -103,6 +103,14 @@ samples). A file's `role` is `rip`, `converted` or `companion` (the second file
 some formats need). `restored` is true when the module was found as a player
 had prepared it in memory (pointers relocated and so on) and the rip is the
 module as it was before; `formats` is `"1.70a"` with `-c`.
+
+`schema` is the layout's version (1). It goes up only when a field changes
+meaning or goes away; new fields can appear without it changing, so a reader
+should ignore fields it does not know. With `-j` every outcome is a report,
+failures included: `error` is `null` after a scan, or says what stopped it
+("cannot read the input file", "input file is too small", "cannot create the
+output directory", "cannot write output file", ...), and the exit code is
+then non-zero.
 
 ## Library
 

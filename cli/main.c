@@ -276,14 +276,22 @@ static const char *status_name(pw_status s)
     }
 }
 
-static void print_json(const app *a, size_t insize, const pw_result *res, int rc)
+/* The layout of the -j report. Raised only when a field changes meaning or
+ * disappears; new fields keep the number. */
+#define PW_JSON_SCHEMA 1
+
+/* 'error', when not NULL, is the report's error text (a failure before the
+ * scan); otherwise it follows from rc. */
+static void print_json(const app *a, size_t insize, const pw_result *res, int rc,
+                       const char *error)
 {
     FILE *o = stdout;
     int   i, k;
 
     fputs("{\n", o);
-    fprintf(o, "  \"program\": \"prowiz\",\n  \"version\": \"%s\",\n  \"engine\": \"Pro-Wizard %s\",\n",
-            PROWIZ_VERSION, PROWIZ_UPSTREAM_VERSION);
+    fprintf(o, "  \"program\": \"prowiz\",\n  \"version\": \"%s\",\n  \"schema\": %d,\n"
+               "  \"engine\": \"Pro-Wizard %s\",\n",
+            PROWIZ_VERSION, PW_JSON_SCHEMA, PROWIZ_UPSTREAM_VERSION);
     fputs("  \"input\": {\"path\": ", o);
     json_str(o, a->input);
     fprintf(o, ", \"size\": %lu},\n", (unsigned long)insize);
@@ -336,7 +344,9 @@ static void print_json(const app *a, size_t insize, const pw_result *res, int rc
     fprintf(o, "  \"summary\": {\"found\": %d, \"saved\": %d, \"files\": %d},\n",
             res->found, res->saved, res->files);
     fputs("  \"error\": ", o);
-    if (rc == PW_ERR_OUTPUT)
+    if (error != NULL)
+        json_str(o, error);
+    else if (rc == PW_ERR_OUTPUT)
         fputs("\"cannot write output file\"", o);
     else if (rc == PW_ERR_NOMEM)
         fputs("\"out of memory\"", o);
@@ -497,7 +507,11 @@ int main(int argc, char **argv)
             printf("cant find \"%s\" !\n", a.input);
             return 0; /* the original exits with 0 here */
         }
-        fprintf(stderr, "prowiz: cannot read \"%s\"\n", a.input);
+        memset(&res, 0, sizeof res);
+        if (a.json)
+            print_json(&a, 0, &res, PW_OK, "cannot read the input file");
+        else
+            fprintf(stderr, "prowiz: cannot read \"%s\"\n", a.input);
         return 1;
     }
 
@@ -506,7 +520,11 @@ int main(int argc, char **argv)
     {
         if (read_file(a.types_path, &types, &types_size) != 0)
         {
-            fprintf(stderr, "prowiz: cannot read \"%s\"\n", a.types_path);
+            memset(&res, 0, sizeof res);
+            if (a.json)
+                print_json(&a, size, &res, PW_OK, "cannot read the extension table");
+            else
+                fprintf(stderr, "prowiz: cannot read \"%s\"\n", a.types_path);
             free(data);
             return 1;
         }
@@ -534,7 +552,7 @@ int main(int argc, char **argv)
         if (a.json)
         {
             memset(&res, 0, sizeof res);
-            print_json(&a, size, &res, PW_OK);
+            print_json(&a, size, &res, PW_OK, "input file is too small");
         }
         free(data);
         free(types);
@@ -543,7 +561,11 @@ int main(int argc, char **argv)
 
     if (a.outdir != NULL && !a.scan_only && make_dir(a.outdir) != 0)
     {
-        fprintf(stderr, "prowiz: cannot create directory \"%s\"\n", a.outdir);
+        memset(&res, 0, sizeof res);
+        if (a.json)
+            print_json(&a, size, &res, PW_OK, "cannot create the output directory");
+        else
+            fprintf(stderr, "prowiz: cannot create directory \"%s\"\n", a.outdir);
         free(data);
         free(types);
         return 1;
@@ -563,7 +585,7 @@ int main(int argc, char **argv)
     rc = pw_scan(data, size, &opt, &cb, &res);
 
     if (a.json)
-        print_json(&a, size, &res, rc);
+        print_json(&a, size, &res, rc, NULL);
     else if (a.scan_only && !a.quiet)
         print_listing(&a);
     else if (classic && rc == PW_OK)
